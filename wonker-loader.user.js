@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.1
+// @version      1.2
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,7 +68,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.1';
+    const VERSION = '1.2';
     const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
@@ -343,6 +343,86 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     }
 
     /* ------------------------------------------------------------------ *
+     *  Discord-Webhooks
+     *  Jedes Script speichert seinen Webhook selbst. Wo, steht in s.webhook (aus _bau/config.json, Erklärung in bauen.js).
+     *  wl:webhooks      { id: { wert, t } }                   im Reiter eingetragen, gilt für alle Welten
+     *  wl:webhookStand  { server: { id: { t, davor, um } } }  welche Eintragung auf dieser Welt schon übernommen ist
+     *  Wer den Webhook danach im Script selbst ändert, behält diese Änderung – bis zur nächsten Eintragung im Reiter.
+     * ------------------------------------------------------------------ */
+    const WEBHOOK = /^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+\/?(?:\?\S*)?$/;
+    const VERALTET_MS = 60 * 60e3;
+    const imSpiel = () => !!(PAGE.game_data && PAGE.game_data.world);
+
+    function webhookOrte(s) {
+        const server = location.hostname.split('.')[0];
+        return s.webhook.map(ort => {
+            const [art, name, feld] = ort.split(' ');
+            const k = name.replace('<server>', server).replace('<welt>', PAGE.game_data.world);
+            return art === 'gm'
+                ? { feld, roh: GM_getValue('s:' + s.id + ':' + k) || '', schreibe: (v) => GM_setValue('s:' + s.id + ':' + k, v) }
+                : { feld, roh: localStorage.getItem(k) || '', schreibe: (v) => localStorage.setItem(k, v) };
+        });
+    }
+
+    /** Der Webhook, den das Script gerade benutzt. Außerhalb des Spiels: der zuletzt eingetragene. */
+    function webhookVon(s) {
+        if (!imSpiel()) return (lies('webhooks', {})[s.id] || {}).wert || '';
+        const o = webhookOrte(s).find(x => x.roh);
+        if (!o || !o.feld) return o ? String(o.roh) : '';
+        try { return String(o.feld.split('.').reduce((x, f) => (x || {})[f], JSON.parse(o.roh)) || ''); } catch (e) { return ''; }
+    }
+
+    function setzeWebhook(s, wert) {
+        const orte = webhookOrte(s), da = orte.filter(o => o.roh);
+        // Nur vorhandene Speicher ändern: ein neu angelegter würde bei Wonker Farm die echten Einstellungen verdecken
+        for (const o of da.length ? da : orte) {
+            if (!o.feld) { o.schreibe(wert); continue; }
+            const daten = JSON.parse(o.roh || '{}'), weg = o.feld.split('.'), letztes = weg.pop();
+            let ziel = daten;
+            for (const f of weg) ziel = ziel[f] = ziel[f] || {};
+            ziel[letztes] = wert;
+            o.schreibe(JSON.stringify(daten));
+        }
+    }
+
+    /** Eingetragene Webhooks in die Scripts dieser Welt übernehmen – läuft vor dem Start der Scripts. */
+    function webhooksAbgleichen() {
+        const soll = lies('webhooks', {});
+        if (!imSpiel() || !Object.keys(soll).length) return;
+        const stand = lies('webhookStand', {});
+        for (const s of alleScripts()) {
+            const e = s.webhook && soll[s.id];
+            if (!e) continue;
+            const server = s.webhook.some(o => o.includes('<')) ? location.hostname.split('.')[0] : '*';
+            const st = (stand[server] || {})[s.id], neu = !st || st.t !== e.t, ist = webhookVon(s);
+            // Ein Tab, der beim Eintragen schon offen war, schreibt mit seinen Einstellungen auch den alten Webhook zurück
+            if (!neu && (ist !== st.davor || Date.now() - st.um > VERALTET_MS)) continue;
+            try {
+                if (ist !== e.wert) setzeWebhook(s, e.wert);
+                if (neu) {
+                    (stand[server] = stand[server] || {})[s.id] = { t: e.t, davor: ist, um: Date.now() };
+                    merke('webhookStand', stand);
+                }
+            } catch (err) { protokoll('Webhook für ' + s.name + ' nicht übernommen: ' + err.message, true); }
+        }
+    }
+
+    /** Testnachricht an einen Webhook. Liefert [Farbe, Text] für die Anzeige. */
+    function testeWebhook(url, s) {
+        const gd = PAGE.game_data || {}, wo = [gd.world, gd.player && gd.player.name].filter(Boolean).join(' · ');
+        return new Promise(ok => GM_xmlhttpRequest({
+            method: 'POST', url, anonymous: true, timeout: 15000, headers: { 'Content-Type': 'application/json' },
+            data: JSON.stringify({ username: 'Wonker Loader', allowed_mentions: { parse: [] },
+                content: '✅ Test: Meldungen von **' + s.name + '**' + (wo ? ' (' + wo + ')' : '') + ' kommen hier an.' }),
+            onload: (r) => ok(r.status >= 200 && r.status < 300 ? ['gut', '✓ Testnachricht gesendet, schau in Discord nach.']
+                : r.status === 401 || r.status === 404 ? ['rot', 'Diesen Webhook gibt es in Discord nicht (mehr).']
+                    : r.status === 429 ? ['gelb', 'Zu viele Nachrichten, bitte kurz warten.'] : ['rot', 'Discord antwortet mit HTTP ' + r.status]),
+            onerror: () => ok(['rot', 'Discord ist nicht erreichbar.']),
+            ontimeout: () => ok(['rot', 'Discord antwortet nicht.']),
+        }));
+    }
+
+    /* ------------------------------------------------------------------ *
      *  Einstellungen aus einem Tampermonkey-Export übernehmen
      *  Export-ZIP: "<Name>.user.js", "<Name>.storage.json", "<Name>.options.json"
      * ------------------------------------------------------------------ */
@@ -422,6 +502,8 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     let wurzel = null, neuLaden = false, meldung = '', importiert = null, schluesselZeigen = false, umzugOffen = false;
     let reiter = 'scripts', suche = '';
     const auf = {};     // id → 'hilfe' | 'menue': aufgeklappter Bereich unter dem Script
+    const entwurf = {}, probe = {};     // Webhooks: id → noch nicht gespeicherte Eingabe / [Farbe, Text] unter dem Feld
+    let fuerAlle = '', webhooksZeigen = false, gespeichert = '';
 
     const CSS = `
 :host{all:initial}
@@ -439,7 +521,7 @@ button{font:inherit;cursor:pointer;color:#e6e1d5;background:#1b212b;border:1px s
 button:hover{border-color:#c1a264}button:focus-visible,input:focus-visible{outline:2px solid #e0c07a;outline-offset:1px}
 button.h{background:#c1a264;border-color:#c1a264;color:#15120a;font-weight:700}button:disabled{opacity:.5;cursor:default}
 button.x{background:none;border:0;font-size:22px;line-height:1;color:#9aa3af;padding:2px 6px}button.x:hover{color:#fff}
-.ta{display:flex;gap:4px;margin:12px 14px 0;padding:4px;border:1px solid #262b34;border-radius:10px;background:#11161e}
+.ta{display:flex;flex-wrap:wrap;gap:4px;margin:12px 14px 0;padding:4px;border:1px solid #262b34;border-radius:10px;background:#11161e}
 .ta button{flex:1;background:none;border-color:transparent;color:#9aa3af;padding:7px;border-radius:7px}
 .ta button[aria-selected=true]{background:#1f2530;border-color:#7d6a3d;color:#e0c07a;font-weight:700}
 .st{display:flex;align-items:center;gap:10px;margin:10px 14px 0;padding:5px 6px 5px 12px;border:1px solid #262b34;border-radius:9px;font-size:12px}
@@ -448,8 +530,12 @@ button.x{background:none;border:0;font-size:22px;line-height:1;color:#9aa3af;pad
 .a{margin-bottom:10px;padding:12px 14px;border:1px solid #262b34;border-radius:10px;background:#11161e}
 .a p{margin:0 0 8px}.a p:last-child{margin-bottom:0}.a ol{margin:0 0 10px;padding-left:20px}.a li{margin-bottom:4px}
 .su{display:flex;gap:8px;margin-bottom:10px}
-input[type=search],input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1px solid #343c49;border-radius:7px;color:#e6e1d5;padding:7px 10px}
-input::placeholder{color:#8791a0}
+input[type=search],input[type=password],input[type=text]{font:inherit;flex:1;min-width:0;background:#161b22;border:1px solid #343c49;border-radius:7px;color:#e6e1d5;padding:7px 10px}
+input::placeholder{color:#8791a0;-webkit-text-security:none}
+input.zu{-webkit-text-security:disc}
+.wh{padding:9px 0;border-top:1px solid #262b34}.wh:last-child{padding-bottom:0}
+.wh .zr{margin-bottom:5px}.wh .zr .n{flex:none}.wh small{flex:1;min-width:0;font-size:12px;color:#9aa3af}
+.wh .r+.me{margin:5px 0 0}
 .sp{display:flex;gap:10px;align-items:flex-start}.sp>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .gr{border:1px solid #262b34;border-radius:10px;background:#11161e;padding:4px 0}
 .gk{display:flex;align-items:center;gap:8px;padding:7px 12px}
@@ -544,7 +630,7 @@ input::placeholder{color:#8791a0}
                     onclick: () => fenster ? rufe(s, fenster) : gehe(s.ziel) }, '→'),
                 h('input', { type: 'checkbox', className: 's', 'data-k': 's' + s.id, checked: an, 'aria-label': s.name, onchange: (e) => einschalten([s.id], e.target.checked) })),
             hinweis && h('div', { className: 'me ' + hinweis[0] }, hinweis[1]),
-            ohneWebhook && h('div', { className: 'me gelb' }, 'Kein Discord-Webhook gesetzt, es kommen keine Meldungen an.'),
+            ohneWebhook && h('div', { className: 'me gelb' }, 'Kein Discord-Webhook gesetzt. Trag ihn unter „Benachrichtigungen“ ein.'),
             auf[s.id] === 'hilfe' && h('div', { className: 'hi' }, s.beschreibung || 'Keine Beschreibung vorhanden.',
                 h('div', { className: 'v' }, 'Version ' + (c && an ? c.version : s.version) + ' · ' + titel)),
             auf[s.id] === 'menue' && menue.length > 0 && h('div', { className: 'hi' }, h('div', { className: 'b' }, menue.map(b =>
@@ -652,6 +738,65 @@ input::placeholder{color:#8791a0}
             schluesselFeld());
     }
 
+    const UNGUELTIG = ['rot', 'Das ist keine Discord-Webhook-URL.'];
+    const wertVon = (s) => s.id in entwurf ? entwurf[s.id] : webhookVon(s);
+    const ungespeichert = () => alleScripts().filter(s => s.webhook && s.id in entwurf);
+
+    function speichereWebhooks() {
+        const offen = ungespeichert(), falsch = offen.filter(s => entwurf[s.id] && !WEBHOOK.test(entwurf[s.id]));
+        falsch.forEach(s => { probe[s.id] = UNGUELTIG; });
+        if (!falsch.length) {
+            const soll = lies('webhooks', {}), t = Date.now();
+            offen.forEach(s => { soll[s.id] = { wert: entwurf[s.id], t }; });
+            merke('webhooks', soll);
+            webhooksAbgleichen();
+            for (const s of offen) {
+                if (webhookVon(s) === entwurf[s.id]) delete entwurf[s.id];
+                else probe[s.id] = ['rot', 'Konnte nicht gespeichert werden, siehe Verlauf.'];
+            }
+            if (!ungespeichert().length) { fuerAlle = ''; gespeichert = '✓ Gespeichert' + (imSpiel() ? '' : ', gilt ab der nächsten Spielseite'); }
+            if (imSpiel() && offen.some(s => istAn(s.id))) neuLaden = true;
+        }
+        zeichne();
+    }
+
+    function benachrichtigungen(liste) {
+        const mit = liste.filter(s => s.webhook);
+        if (!mit.length) return h('div', { className: 'a g' }, 'Kein Script sendet Meldungen an Discord.');
+        const feld = (k, name, platzhalter, wert, setze) => h('input', { type: 'text', className: webhooksZeigen ? '' : 'zu', 'data-k': 'w' + k, value: wert, spellcheck: false, autocomplete: 'off',
+            placeholder: platzhalter, 'aria-label': name, oninput: (e) => { setze(e.target.value.trim()); gespeichert = ''; zeichne(); } });
+        const setze = (id, wert) => { entwurf[id] = wert; delete probe[id]; };
+        const teste = async (s) => {
+            const url = wertVon(s), gut = WEBHOOK.test(url);
+            probe[s.id] = gut ? ['g', 'Sende …'] : UNGUELTIG;
+            zeichne();
+            if (!gut) return;
+            const ergebnis = await testeWebhook(url, s);
+            if (wertVon(s) === url) probe[s.id] = ergebnis;
+            zeichne();
+        };
+        return h('div', { className: 'a' },
+            h('p', { className: 'g' }, 'Hier trägst du die Discord-Webhooks für deine Scripts ein. Sie gelten für alle Welten in diesem Browser. Was gemeldet wird, stellst du im jeweiligen Script ein.'),
+            h('div', { className: 'r' },
+                feld('alle', 'Ein Webhook für alle Scripts', 'Ein Webhook für alle Scripts …', fuerAlle, (w) => { fuerAlle = w; }),
+                h('button', { 'data-k': 'wueberall', disabled: !fuerAlle, onclick: () => { mit.forEach(s => setze(s.id, fuerAlle)); gespeichert = ''; zeichne(); } }, 'Überall eintragen')),
+            h('div', { className: 'r', style: 'margin:8px 0' },
+                h('span', { className: 'gut' }, gespeichert),
+                h('button', { 'data-k': 'wzeigen', onclick: () => { webhooksZeigen = !webhooksZeigen; zeichne(); } }, webhooksZeigen ? 'Webhooks verbergen' : 'Webhooks anzeigen')),
+            mit.map(s => {
+                const wert = wertVon(s), neu = s.id in entwurf, titel = neu ? 'Noch nicht gespeichert' : wert ? 'Webhook eingetragen' : 'Kein Webhook';
+                return h('div', { className: 'wh' },
+                    h('div', { className: 'zr' },
+                        h('span', { className: 'pt ' + (neu ? 'gelb' : wert ? 'gut' : ''), title: titel, role: 'img', 'aria-label': titel }),
+                        h('span', { className: 'n an' }, kurz(s)),
+                        h('small', {}, (istAn(s.id) ? '' : 'Script ist aus · ') + (s.meldet || ''))),
+                    h('div', { className: 'r' },
+                        feld(s.id, 'Webhook für ' + s.name, 'https://discord.com/api/webhooks/…', wert, (w) => setze(s.id, w)),
+                        h('button', { 'data-k': 'wt' + s.id, disabled: !wert, 'aria-label': 'Testnachricht für ' + s.name, onclick: () => teste(s) }, 'Testen')),
+                    probe[s.id] && h('div', { className: 'me ' + probe[s.id][0] }, probe[s.id][1]));
+            }));
+    }
+
     function einstellungen() {
         return h('div', { className: 'a' },
             h('label', { className: 'r' }, h('span', {}, 'Automatisch aktualisieren'),
@@ -697,24 +842,28 @@ input::placeholder{color:#8791a0}
         if (!wurzel) return;
         const fokus = wurzel.activeElement;
         if (fokus && fokus.type === 'password' && fokus.value) return;      // Eingabe nicht wegwerfen
-        const merkmal = fokus && fokus.getAttribute('data-k'), stelle = merkmal === 'suche' ? fokus.selectionStart : 0;
+        const merkmal = fokus && fokus.getAttribute('data-k'), stelle = fokus && /^(?:search|text)$/.test(fokus.type) ? fokus.selectionStart : null;
         const alt = wurzel.querySelector('.i'), oben = alt && alt.dataset.reiter === reiter ? alt.scrollTop : 0;
         const liste = alleScripts(), zugang = hatZugang();
         const inhalt = !zugang ? anmeldung()
+            : reiter === 'benachrichtigungen' ? benachrichtigungen(liste)
             : reiter === 'einstellungen' ? einstellungen()
                 : reiter === 'verlauf' ? verlauf()
                     : [!lies('eingerichtet', false) && !liste.some(s => istAn(s.id)) && ersteSchritte(), scriptListe(liste)];
         const tab = (id, text) => h('button', { role: 'tab', 'data-k': 't' + id, 'aria-selected': String(reiter === id), onclick: () => { reiter = id; zeichne(); } }, text);
         wurzel.replaceChildren(h('style', {}, CSS), h('div', { className: 'f' + (zugang ? '' : ' schmal'), role: 'dialog', 'aria-label': 'Wonker Loader' },
             kopf(zugang, liste),
-            zugang && h('div', { className: 'ta', role: 'tablist' }, tab('scripts', '🧩 Scripts'), tab('einstellungen', '⚙️ Einstellungen'), tab('verlauf', '📜 Verlauf')),
+            zugang && h('div', { className: 'ta', role: 'tablist' }, tab('scripts', '🧩 Scripts'), tab('benachrichtigungen', '🔔 Benachrichtigungen'), tab('einstellungen', '⚙️ Einstellungen'), tab('verlauf', '📜 Verlauf')),
             zugang && statuszeile(),
             h('div', { className: 'i', 'data-reiter': reiter }, meldung && h('div', { className: 'a gelb' }, meldung, wieVorher()), inhalt),
-            neuLaden && h('div', { className: 'u' }, h('span', {}, 'Änderungen gelten nach dem Neuladen.'),
-                h('button', { className: 'h', onclick: () => location.reload() }, 'Neu laden'))));
+            zugang && ungespeichert().length > 0
+                ? h('div', { className: 'u' }, h('span', {}, ungespeichert().some(s => (probe[s.id] || [])[0] === 'rot') ? 'Nicht gespeichert: Bitte die Felder mit rotem Hinweis prüfen.' : 'Webhooks sind noch nicht gespeichert.'),
+                    h('button', { className: 'h', 'data-k': 'wspeichern', onclick: speichereWebhooks }, 'Speichern'))
+                : neuLaden && h('div', { className: 'u' }, h('span', {}, 'Änderungen gelten nach dem Neuladen.'),
+                    h('button', { className: 'h', onclick: () => location.reload() }, 'Neu laden'))));
         wurzel.querySelector('.i').scrollTop = oben;
         const wieder = merkmal && [...wurzel.querySelectorAll('[data-k]')].find(e => e.getAttribute('data-k') === merkmal);
-        if (wieder) { wieder.focus({ preventScroll: true }); if (merkmal === 'suche') wieder.setSelectionRange(stelle, stelle); }
+        if (wieder) { wieder.focus({ preventScroll: true }); if (stelle !== null) wieder.setSelectionRange(stelle, stelle); }
     }
 
     function oeffne() {
@@ -763,6 +912,7 @@ input::placeholder{color:#8791a0}
     /* ------------------------------------------------------------------ *
      *  Los
      * ------------------------------------------------------------------ */
+    webhooksAbgleichen();
     starteAlle();
     if (!IST_OBEN) return;
     menueKnopf();
