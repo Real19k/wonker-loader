@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.0.2
+// @version      1.0.3
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,7 +68,8 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.0.2';
+    const VERSION = '1.0.3';
+    const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
     const ZWEIG = 'main';
@@ -726,9 +727,33 @@ input::placeholder{color:#8791a0}
     }
     function schliesse() { if (wurzel) { wurzel.host.remove(); wurzel = null; } }
 
+    /* Logo in der Menüleiste des Spiels, direkt vor "Übersichten". Der Rahmen kommt über die Spielklasse
+     * "menu-item". "Raus!" hängt sich ganz nach vorne, steht also immer links davon. */
+    let knopf = null;
+    function menueKnopf() {
+        const reihe = document.getElementById('menu_row');
+        if (!reihe || !LOGO || document.getElementById('wonker-loader-knopf')) return;
+        const punkte = [...reihe.children].filter(td => td.classList.contains('menu-item') && !td.querySelector('#option_link'));
+        const vor = punkte.find(td => td.querySelector(':scope > a[href*="screen=overview_villages"]')) || punkte[0];
+        const bild = document.createElement('img');
+        bild.src = LOGO; bild.alt = 'Wonker Loader';
+        // Manche Spielseiten geben Bildern eigene Größen, deshalb fest am Element
+        bild.style.cssText = 'display:inline-block!important;width:18px!important;height:18px!important;max-width:none!important;' +
+            'margin:0!important;padding:0!important;border:0!important;float:none!important;vertical-align:top!important;position:relative!important;top:-2px!important';
+        knopf = document.createElement('a');
+        knopf.href = '#';
+        knopf.append(bild);
+        knopf.addEventListener('click', (e) => { e.preventDefault(); if (wurzel) schliesse(); else oeffne(); });
+        const td = document.createElement('td');
+        td.id = 'wonker-loader-knopf'; td.className = 'menu-item';
+        td.append(knopf);
+        reihe.insertBefore(td, vor || null);
+    }
+
     let menueNr = null;
     function menueTitel() {
         const n = alleScripts().filter(s => istAn(s.id)).length;
+        if (knopf) knopf.title = 'Wonker Loader: ' + (hatZugang() ? n + (n === 1 ? ' Script an' : ' Scripts an') : 'Schlüssel eingeben');
         try { if (menueNr !== null) GM_unregisterMenuCommand(menueNr); } catch (e) { /* ältere Tampermonkey */ }
         menueNr = GM_registerMenuCommand(hatZugang() ? 'Scripts & Einstellungen (' + n + ' an)' : 'Schlüssel eingeben', oeffne);
     }
@@ -738,6 +763,7 @@ input::placeholder{color:#8791a0}
      * ------------------------------------------------------------------ */
     starteAlle();
     if (!IST_OBEN) return;
+    menueKnopf();
     menueTitel();
     // Nur einmal von selbst aufgehen: beim ersten Start und wenn der Zugang wegfällt
     const zeigeAnmeldung = () => {
