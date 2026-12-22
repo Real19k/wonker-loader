@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.0.1
+// @version      1.0.2
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,13 +68,14 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.0.1';
+    const VERSION = '1.0.2';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
     const ZWEIG = 'main';
     const PRUEF_ABSTAND = 10 * 60e3;    // so oft wird nach Updates geschaut
     const NOCHMAL_NACH = 2 * 60e3;      // nach einem Fehler früher erneut versuchen
 
+    const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     const IST_OBEN = (() => { try { return window.top === window.self; } catch (e) { return false; } })();
     const LOG = (...a) => console.log('%c[Wonker Loader]', 'color:#c1a264;font-weight:bold', ...a);
     const WARN = (...a) => console.warn('[Wonker Loader]', ...a);
@@ -415,42 +416,71 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     /* ------------------------------------------------------------------ *
      *  Fenster
      * ------------------------------------------------------------------ */
-    let wurzel = null, neuLaden = false, meldung = '', importiert = null, einstellungenOffen = false, schluesselZeigen = false, umzugOffen = false;
+    let wurzel = null, neuLaden = false, meldung = '', importiert = null, schluesselZeigen = false, umzugOffen = false;
+    let reiter = 'scripts', suche = '';
+    const auf = {};     // id → 'hilfe' | 'menue': aufgeklappter Bereich unter dem Script
 
     const CSS = `
 :host{all:initial}
 *{box-sizing:border-box;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
-.f{position:fixed;right:16px;top:60px;z-index:2147483000;width:400px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);display:flex;flex-direction:column;
- background:#0d1117;color:#e6e1d5;border:1px solid #3a3322;border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,.6);font-size:13px;line-height:1.4}
-.k{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #262b34}
-.w{width:30px;height:30px;border:2px solid #c1a264;border-radius:7px;color:#e0c07a;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;flex:none}
-.t{font-weight:700;color:#e0c07a;font-size:14px}.g{color:#9aa3af;font-size:12px}.d{flex:1;min-width:0}
-button{font:inherit;cursor:pointer;color:#e6e1d5;background:#1b212b;border:1px solid #343c49;border-radius:6px;padding:5px 10px}
+.f{position:fixed;right:16px;top:56px;z-index:2147483000;width:680px;max-width:calc(100vw - 32px);max-height:calc(100vh - 72px);display:flex;flex-direction:column;
+ background:#0d1117;color:#e6e1d5;border:1px solid #3a3322;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.65);font-size:13px;line-height:1.4;overflow:hidden}
+.f.schmal{width:400px}
+.k{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #262b34;background:#11161e}
+.w{width:44px;height:44px;border:2px solid #c1a264;border-radius:10px;color:#e0c07a;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;flex:none}
+.t{font-weight:700;color:#e0c07a;font-size:17px;line-height:1.2;margin-bottom:3px}.d{flex:1;min-width:0}
+.m{display:grid;grid-template-columns:auto 1fr;gap:0 10px;font-size:12px;color:#9aa3af}.m b{color:#e6e1d5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kr{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.pi{border:1px solid #7d6a3d;color:#e0c07a;border-radius:999px;padding:2px 11px;font-size:12px;font-weight:600;white-space:nowrap}
+button{font:inherit;cursor:pointer;color:#e6e1d5;background:#1b212b;border:1px solid #343c49;border-radius:7px;padding:5px 11px;white-space:nowrap}
 button:hover{border-color:#c1a264}button:focus-visible,input:focus-visible{outline:2px solid #e0c07a;outline-offset:1px}
 button.h{background:#c1a264;border-color:#c1a264;color:#15120a;font-weight:700}button:disabled{opacity:.5;cursor:default}
-button.x{background:none;border:0;font-size:20px;line-height:1;color:#9aa3af;padding:2px 6px}
-.i{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#343c49 transparent}
-.z{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-bottom:1px solid #1c222b}
-.n{font-weight:600}.v{color:#9aa3af;font-weight:400;margin-left:5px;font-size:12px}
-.b{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.b button{font-size:12px;padding:3px 8px}
+button.x{background:none;border:0;font-size:22px;line-height:1;color:#9aa3af;padding:2px 6px}button.x:hover{color:#fff}
+.ta{display:flex;gap:4px;margin:12px 14px 0;padding:4px;border:1px solid #262b34;border-radius:10px;background:#11161e}
+.ta button{flex:1;background:none;border-color:transparent;color:#9aa3af;padding:7px;border-radius:7px}
+.ta button[aria-selected=true]{background:#1f2530;border-color:#7d6a3d;color:#e0c07a;font-weight:700}
+.st{display:flex;align-items:center;gap:10px;margin:10px 14px 0;padding:5px 6px 5px 12px;border:1px solid #262b34;border-radius:9px;font-size:12px}
+.st span{flex:1;min-width:0}.st button{padding:3px 10px}
+.i{overflow-y:auto;padding:10px 14px 14px;scrollbar-width:thin;scrollbar-color:#343c49 transparent}
+.a{margin-bottom:10px;padding:12px 14px;border:1px solid #262b34;border-radius:10px;background:#11161e}
+.a p{margin:0 0 8px}.a p:last-child{margin-bottom:0}.a ol{margin:0 0 10px;padding-left:20px}.a li{margin-bottom:4px}
+.su{display:flex;gap:8px;margin-bottom:10px}
+input[type=search],input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1px solid #343c49;border-radius:7px;color:#e6e1d5;padding:7px 10px}
+input::placeholder{color:#8791a0}
+.sp{display:flex;gap:10px;align-items:flex-start}.sp>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.gr{border:1px solid #262b34;border-radius:10px;background:#11161e;padding:4px 0}
+.gk{display:flex;align-items:center;gap:8px;padding:7px 12px}
+.gk>button{flex:1;display:flex;align-items:center;gap:8px;min-width:0;background:none;border:0;padding:0;font-weight:700;text-align:left}
+.gk i{font-style:normal;color:#9aa3af;font-size:9px;width:9px}.gk small{font-size:11px;color:#9aa3af}
+.z{padding:6px 12px}.zr{display:flex;align-items:center;gap:7px;min-height:24px}
+.pt{width:7px;height:7px;border-radius:50%;background:#3d4654;flex:none}
+.pt.an{background:none;box-shadow:inset 0 0 0 1.5px #c1a264}.pt.gut{background:#5fd07f;box-shadow:0 0 7px #5fd07f}.pt.rot{background:#ff7a6e}.pt.gelb{background:#f0c262}
+.n{font-weight:600}.zr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#aeb6c1}.zr .n.an{color:#f2ede1;font-weight:600}
+.zr button{height:22px;padding:0 9px;font-size:12px;border-radius:999px}
+.zr button.q{width:22px;padding:0;color:#e0c07a;border-color:#7d6a3d;background:none;font-weight:700}
+.zr button[aria-expanded=true]{background:#c1a264;border-color:#c1a264;color:#15120a}
+.me{font-size:12px;margin:3px 0 2px 14px}
+.hi{margin:6px 0 4px 14px;padding:9px 11px;border-radius:8px;background:#1a202a;font-size:12px;color:#c3cad4}
+.v{color:#9aa3af;margin-top:4px}.g{color:#9aa3af}
+.b{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.b:first-child{margin-top:0}.b button{font-size:12px;padding:3px 9px}
 .gut{color:#6fcf8a}.rot{color:#ff8f85}.gelb{color:#f0c262}
-.s{appearance:none;width:34px;height:19px;border-radius:10px;background:#343c49;position:relative;cursor:pointer;flex:none;margin:1px 0 0}
-.s::after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#aab2bd;transition:left .12s}
+.pt.gut,.pt.rot,.pt.gelb{color:transparent}
+.s{appearance:none;width:34px;height:19px;border-radius:10px;background:#343c49;position:relative;cursor:pointer;flex:none;margin:0}
+.s::after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#aab2bd}
 .s:checked{background:#c1a264}.s:checked::after{left:17px;background:#15120a}
-.a{padding:12px 14px;border-bottom:1px solid #1c222b}.a p{margin:0 0 8px}.a ol{margin:0 0 10px;padding-left:20px}.a li{margin-bottom:4px}
-.r{display:flex;align-items:center;gap:8px;margin-bottom:10px}.r>span{flex:1}
-input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1px solid #343c49;border-radius:6px;color:#e6e1d5;padding:5px 8px}
-.u{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#2b230f;color:#f0c262;border-top:1px solid #5a4818;border-radius:0 0 10px 10px}.u span{flex:1}
-.p{font-size:12px;color:#9aa3af;margin:0;padding:0;list-style:none}.p li{margin-bottom:3px}`;
+.r{display:flex;align-items:center;gap:8px;min-height:30px}.r+.r{margin-top:8px}.r>span{flex:1}
+.u{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#2b230f;color:#f0c262;border-top:1px solid #5a4818}.u span{flex:1}
+.p{font-size:12px;color:#c3cad4;margin:0;padding:0;list-style:none}.p li{display:flex;gap:12px;padding:4px 0}.p time{color:#9aa3af;flex:none}
+@media(max-width:620px){.sp{flex-direction:column;align-items:stretch}.k{gap:10px}}`;
 
     function h(tag, eig, ...kinder) {
         const el = document.createElement(tag);
         for (const [k, v] of Object.entries(eig || {})) {
             if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-            else if (k in el) el[k] = v;
+            else if (k !== 'list' && k in el) el[k] = v;
             else el.setAttribute(k, v);
         }
-        el.append(...kinder.flat().filter(x => x !== null && x !== undefined && x !== false && x !== ''));
+        el.append(...kinder.flat(3).filter(x => x !== null && x !== undefined && x !== false && x !== ''));
         return el;
     }
 
@@ -480,22 +510,80 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         menueTitel(); zeichne();
     }
 
+    // Adresse im Spiel; "t" ist die Kennung der Urlaubsvertretung und muss mit
+    function gehe(ziel) {
+        const alt = new URLSearchParams(location.search), gd = PAGE.game_data || {};
+        const dorf = (gd.village && gd.village.id) || alt.get('village');
+        location.href = '/game.php?' + (dorf ? 'village=' + dorf + '&' : '') + ziel + (alt.get('t') ? '&t=' + encodeURIComponent(alt.get('t')) : '');
+    }
+
+    const kurz = (s) => s.name.replace(/^Wonker /, '');
+    const befehlTitel = (s, b) => b.titel.replace(s.name + ':', '').trim();
+    const rufe = (s, b) => { try { b.fn(); } catch (e) { fehlerIn(s, e); } };
+
     function zeile(s) {
-        const an = istAn(s.id), z = zustand[s.id], c = code(s.id);
-        let text = ['g', s.beschreibung || ''];
-        if (z && z.art === 'fehler') text = ['rot', 'Fehler: ' + z.text];
-        else if (an && !c) text = ['gelb', 'Noch nicht geladen'];
-        else if (z && c && z.sha !== c.sha) text = ['gelb', 'Version ' + c.version + ' geladen – gilt nach dem Neuladen'];
-        else if (z) text = ['gut', 'Läuft auf dieser Seite'];
+        const an = istAn(s.id), z = zustand[s.id], c = code(s.id), menue = befehle[s.id] || [];
+        let punkt = an ? 'an' : '', titel = an ? 'An, auf dieser Seite nichts zu tun' : 'Aus', hinweis = null;
+        if (z && z.art === 'fehler') { punkt = 'rot'; titel = 'Fehler'; hinweis = ['rot', 'Fehler: ' + z.text]; }
+        else if (an && !c) { punkt = 'gelb'; titel = 'Noch nicht geladen'; hinweis = ['gelb', titel]; }
+        else if (an && z && z.sha !== c.sha) { punkt = 'gelb'; titel = 'Neue Version wartet'; hinweis = ['gelb', 'Version ' + c.version + ' gilt nach dem Neuladen']; }
+        else if (an && z) { punkt = 'gut'; titel = 'Läuft auf dieser Seite'; }
         const ohneWebhook = an && s.webhookSpeicher && !GM_getValue('s:' + s.id + ':' + s.webhookSpeicher);
+        const klappe = (art) => () => { auf[s.id] = auf[s.id] === art ? '' : art; zeichne(); };
+        const fenster = s.oeffnet && menue.find(b => befehlTitel(s, b) === s.oeffnet);
         return h('div', { className: 'z' },
-            h('input', { type: 'checkbox', className: 's', checked: an, 'aria-label': s.name, onchange: (e) => einschalten([s.id], e.target.checked) }),
-            h('div', { className: 'd' },
-                h('div', { className: 'n' }, s.name, h('span', { className: 'v' }, (c && an ? c.version : s.version))),
-                h('div', { className: text[0] }, text[1]),
-                ohneWebhook && h('div', { className: 'gelb' }, 'Kein Discord-Webhook gesetzt – es kommen keine Meldungen an.'),
-                (befehle[s.id] || []).length > 0 && h('div', { className: 'b' }, befehle[s.id].map(b =>
-                    h('button', { onclick: () => { try { b.fn(); } catch (e) { fehlerIn(s, e); } } }, b.titel.replace(s.name + ':', '').trim())))));
+            h('div', { className: 'zr' },
+                h('span', { className: 'pt ' + punkt, title: titel, role: 'img', 'aria-label': titel }),
+                h('span', { className: 'n' + (an ? ' an' : ''), title: s.name }, kurz(s)),
+                menue.length > 0 && h('button', { 'data-k': 'm' + s.id, 'aria-expanded': String(auf[s.id] === 'menue'), onclick: klappe('menue') }, 'Menü'),
+                h('button', { className: 'q', 'data-k': 'q' + s.id, 'aria-label': 'Hilfe zu ' + s.name, 'aria-expanded': String(auf[s.id] === 'hilfe'), onclick: klappe('hilfe') }, '?'),
+                (s.ziel || fenster) && h('button', { title: fenster ? 'Fenster öffnen' : 'Zur passenden Seite', 'aria-label': s.name + ' öffnen',
+                    onclick: () => fenster ? rufe(s, fenster) : gehe(s.ziel) }, '→'),
+                h('input', { type: 'checkbox', className: 's', 'data-k': 's' + s.id, checked: an, 'aria-label': s.name, onchange: (e) => einschalten([s.id], e.target.checked) })),
+            hinweis && h('div', { className: 'me ' + hinweis[0] }, hinweis[1]),
+            ohneWebhook && h('div', { className: 'me gelb' }, 'Kein Discord-Webhook gesetzt, es kommen keine Meldungen an.'),
+            auf[s.id] === 'hilfe' && h('div', { className: 'hi' }, s.beschreibung || 'Keine Beschreibung vorhanden.',
+                h('div', { className: 'v' }, 'Version ' + (c && an ? c.version : s.version) + ' · ' + titel)),
+            auf[s.id] === 'menue' && menue.length > 0 && h('div', { className: 'hi' }, h('div', { className: 'b' }, menue.map(b =>
+                h('button', { onclick: () => rufe(s, b) }, befehlTitel(s, b))))));
+    }
+
+    function gruppe(name, scripts, alle) {
+        const zu = lies('zu', {}), offen = !!suche || !zu[name], n = alle.filter(s => istAn(s.id)).length;
+        return h('section', { className: 'gr' },
+            h('div', { className: 'gk' },
+                h('button', { 'data-k': 'g' + name, 'aria-expanded': String(offen), onclick: () => { zu[name] = !zu[name]; merke('zu', zu); zeichne(); } },
+                    h('i', {}, offen ? '▼' : '▶'), name),
+                h('small', {}, n + '/' + alle.length + ' aktiv'),
+                h('input', { type: 'checkbox', className: 's', 'data-k': 'a' + name, checked: n === alle.length, 'aria-label': 'Alle in ' + name,
+                    onchange: (e) => einschalten(alle.map(s => s.id), e.target.checked) })),
+            offen && scripts.map(zeile));
+    }
+
+    function scriptListe(liste) {
+        const q = suche.trim().toLowerCase(), gruppen = new Map();
+        for (const s of liste) {
+            const g = s.gruppe || 'Weitere';
+            if (!gruppen.has(g)) gruppen.set(g, []);
+            gruppen.get(g).push(s);
+        }
+        // Zwei Spalten: jede Gruppe kommt in die Spalte, die gerade kürzer ist
+        const spalten = [[], []], hoehe = [0, 0];
+        for (const [name, alle] of gruppen) {
+            const treffer = alle.filter(s => !q || (s.name + ' ' + name + ' ' + (s.beschreibung || '')).toLowerCase().includes(q));
+            if (!treffer.length) continue;
+            const i = hoehe[1] < hoehe[0] ? 1 : 0;
+            spalten[i].push(gruppe(name, treffer, alle));
+            hoehe[i] += alle.length + 1.5;
+        }
+        const ids = liste.map(s => s.id);
+        return [
+            h('div', { className: 'su' },
+                h('input', { type: 'search', 'data-k': 'suche', value: suche, placeholder: 'Script suchen …', 'aria-label': 'Script suchen', oninput: (e) => { suche = e.target.value; zeichne(); } }),
+                h('button', { onclick: () => einschalten(ids, true) }, 'Alle an'),
+                h('button', { onclick: () => einschalten(ids, false) }, 'Alle aus')),
+            spalten[0].length ? h('div', { className: 'sp' }, spalten.map(sp => h('div', {}, sp)))
+                : h('div', { className: 'a g' }, 'Kein Script passt zu „' + suche.trim() + '“.')];
     }
 
     function importKnopf(titel, haupt) {
@@ -518,7 +606,6 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         return h('div', { className: 'a' },
             h('p', {}, 'Schalte ein, was du brauchst, und lade die Seite neu.'),
             h('div', { className: 'b' },
-                h('button', { onclick: () => einschalten(alleScripts().map(s => s.id), true) }, 'Alle einschalten'),
                 h('button', { 'aria-expanded': String(umzugOffen), onclick: () => { umzugOffen = !umzugOffen; zeichne(); } }, 'Ich hatte die Scripts schon einzeln')),
             umzugOffen && umzug());
     }
@@ -565,53 +652,66 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
     function einstellungen() {
         return h('div', { className: 'a' },
             h('label', { className: 'r' }, h('span', {}, 'Automatisch aktualisieren'),
-                h('input', { type: 'checkbox', className: 's', checked: lies('auto', true), onchange: (e) => { merke('auto', e.target.checked); zeichne(); } })),
+                h('input', { type: 'checkbox', className: 's', 'data-k': 'auto', checked: lies('auto', true), onchange: (e) => { merke('auto', e.target.checked); zeichne(); } })),
             h('div', { className: 'r' }, h('span', {}, 'Einstellungen aus Tampermonkey-Export (ZIP)'), importKnopf('Auswählen')),
             h('div', { className: 'r' }, h('span', {}, 'Zugangsschlüssel'),
-                h('button', { onclick: () => { schluesselZeigen = !schluesselZeigen; zeichne(); } }, 'Ändern')),
-            schluesselZeigen && schluesselFeld(),
-            h('p', { className: 'n' }, 'Verlauf'),
-            h('ul', { className: 'p' }, lies('protokoll', []).slice(0, 12).map(p =>
-                h('li', { className: p.fehler ? 'rot' : '' }, new Date(p.t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '  ' + p.text))));
+                h('button', { onclick: () => { schluesselZeigen = !schluesselZeigen; zeichne(); } }, schluesselZeigen ? 'Abbrechen' : 'Ändern')),
+            schluesselZeigen && schluesselFeld());
     }
 
-    function loaderUpdate() {
-        const l = (manifest() || {}).loader;
-        if (!l || !neuer(l.version, VERSION)) return null;
-        return h('div', { className: 'z' },
-            h('div', { className: 'd gelb' }, 'Neuer Wonker Loader ' + l.version + ' verfügbar.'),
-            h('button', { onclick: () => GM_openInTab(LOADER_URL, { active: true }) }, 'Installieren'));
+    function verlauf() {
+        const l = lies('protokoll', []);
+        return h('div', { className: 'a' }, l.length ? h('ul', { className: 'p' }, l.map(p => h('li', {},
+            h('time', {}, new Date(p.t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })),
+            h('span', { className: p.fehler ? 'rot' : '' }, p.text)))) : h('p', { className: 'g' }, 'Noch keine Einträge.'));
+    }
+
+    function statuszeile() {
+        const g = lies('geprueft', null);
+        const aktuell = alleScripts().every(s => !istAn(s.id) || (code(s.id) || {}).sha === s.sha);
+        const [art, text] = laeuft ? ['g', 'Suche nach Updates …']
+            : !g ? ['g', 'Noch nicht geprüft']
+                : g.fehler ? [g.unterwegs ? 'gelb' : 'rot', g.fehler]
+                    : !lies('auto', true) ? ['gelb', 'Automatische Updates sind aus · geprüft ' + vor(g.t)]
+                        : aktuell ? ['gut', '✓ Alles aktuell · geprüft ' + vor(g.t)] : ['g', 'Geprüft ' + vor(g.t)];
+        return h('div', { className: 'st' }, h('span', { className: art }, text),
+            h('button', { 'data-k': 'pruefen', disabled: !!laeuft, onclick: () => { meldung = ''; pruefe(true); } }, 'Aktualisieren'));
+    }
+
+    function kopf(zugang, liste) {
+        const gd = PAGE.game_data || {}, l = (manifest() || {}).loader;
+        const angaben = [['Account', gd.player && gd.player.name], ['Welt', gd.world], ['Version', VERSION]].filter(x => x[1]);
+        return h('div', { className: 'k' }, h('div', { className: 'w', 'aria-hidden': 'true' }, 'W'),
+            h('div', { className: 'd' }, h('div', { className: 't' }, 'Wonker Loader'),
+                h('div', { className: 'm' }, angaben.map(([a, b]) => [h('span', {}, a), h('b', {}, b)]))),
+            h('div', { className: 'kr' },
+                zugang && h('span', { className: 'pi' }, liste.filter(s => istAn(s.id)).length + '/' + liste.length + ' aktiv'),
+                zugang && l && neuer(l.version, VERSION) && h('button', { className: 'h', onclick: () => GM_openInTab(LOADER_URL, { active: true }) }, 'Update ' + l.version + ' installieren')),
+            h('button', { className: 'x', 'aria-label': 'Schließen', onclick: schliesse }, '×'));
     }
 
     function zeichne() {
         if (!wurzel) return;
-        const g = lies('geprueft', null), liste = alleScripts();
-        const zugang = hatZugang();
-        const status = !zugang ? [lies('gesperrt', false) ? 'rot' : 'g', lies('gesperrt', false) ? 'Gesperrt' : 'Noch nicht freigeschaltet']
-            : laeuft ? ['g', 'Suche nach Updates …']
-            : !g ? ['g', 'Noch nicht geprüft']
-                : g.fehler ? [g.unterwegs ? 'gelb' : 'rot', g.fehler]
-                    : ['g', 'Zuletzt geprüft ' + vor(g.t) + (lies('auto', true) ? '' : ' · automatisch aus')];
-        const alt = wurzel.querySelector('.i'), oben = alt ? alt.scrollTop : 0;
-        const tippt = wurzel.activeElement && wurzel.activeElement.type === 'password' && wurzel.activeElement.value;
-        if (tippt) return;      // Eingabe nicht wegwerfen
-        wurzel.replaceChildren(h('style', {}, CSS), h('div', { className: 'f', role: 'dialog', 'aria-label': 'Wonker Loader' },
-            h('div', { className: 'k' }, h('div', { className: 'w' }, 'W'),
-                h('div', { className: 'd' }, h('div', { className: 't' }, 'Wonker Loader', h('span', { className: 'v' }, VERSION)), h('div', { className: status[0] }, status[1])),
-                zugang && h('button', { disabled: !!laeuft, onclick: () => { meldung = ''; pruefe(true); } }, 'Aktualisieren'),
-                h('button', { className: 'x', 'aria-label': 'Schließen', onclick: schliesse }, '×')),
-            h('div', { className: 'i' },
-                meldung && h('div', { className: 'a gelb' }, meldung, wieVorher()),
-                !zugang && anmeldung(),
-                zugang && loaderUpdate(),
-                zugang && !lies('eingerichtet', false) && !liste.some(s => istAn(s.id)) && ersteSchritte(),
-                zugang && liste.map(zeile),
-                zugang && h('div', { className: 'a' }, h('button', { onclick: () => { einstellungenOffen = !einstellungenOffen; zeichne(); } },
-                    einstellungenOffen ? 'Einstellungen ausblenden' : 'Einstellungen')),
-                zugang && einstellungenOffen && einstellungen()),
+        const fokus = wurzel.activeElement;
+        if (fokus && fokus.type === 'password' && fokus.value) return;      // Eingabe nicht wegwerfen
+        const merkmal = fokus && fokus.getAttribute('data-k'), stelle = merkmal === 'suche' ? fokus.selectionStart : 0;
+        const alt = wurzel.querySelector('.i'), oben = alt && alt.dataset.reiter === reiter ? alt.scrollTop : 0;
+        const liste = alleScripts(), zugang = hatZugang();
+        const inhalt = !zugang ? anmeldung()
+            : reiter === 'einstellungen' ? einstellungen()
+                : reiter === 'verlauf' ? verlauf()
+                    : [!lies('eingerichtet', false) && !liste.some(s => istAn(s.id)) && ersteSchritte(), scriptListe(liste)];
+        const tab = (id, text) => h('button', { role: 'tab', 'data-k': 't' + id, 'aria-selected': String(reiter === id), onclick: () => { reiter = id; zeichne(); } }, text);
+        wurzel.replaceChildren(h('style', {}, CSS), h('div', { className: 'f' + (zugang ? '' : ' schmal'), role: 'dialog', 'aria-label': 'Wonker Loader' },
+            kopf(zugang, liste),
+            zugang && h('div', { className: 'ta', role: 'tablist' }, tab('scripts', '🧩 Scripts'), tab('einstellungen', '⚙️ Einstellungen'), tab('verlauf', '📜 Verlauf')),
+            zugang && statuszeile(),
+            h('div', { className: 'i', 'data-reiter': reiter }, meldung && h('div', { className: 'a gelb' }, meldung, wieVorher()), inhalt),
             neuLaden && h('div', { className: 'u' }, h('span', {}, 'Änderungen gelten nach dem Neuladen.'),
                 h('button', { className: 'h', onclick: () => location.reload() }, 'Neu laden'))));
         wurzel.querySelector('.i').scrollTop = oben;
+        const wieder = merkmal && [...wurzel.querySelectorAll('[data-k]')].find(e => e.getAttribute('data-k') === merkmal);
+        if (wieder) { wieder.focus({ preventScroll: true }); if (merkmal === 'suche') wieder.setSelectionRange(stelle, stelle); }
     }
 
     function oeffne() {
@@ -647,6 +747,8 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         oeffne();
     };
     if (hatZugang()) GM_deleteValue('wl:gezeigt');
+    // Neuer Loader: gleich die passende Script-Liste holen
+    if (lies('loader', '') !== VERSION) { merke('loader', VERSION); merke('naechste', 0); }
     zeigeAnmeldung();
     pruefe(false).then(zeigeAnmeldung);
     setInterval(() => pruefe(false).then(zeigeAnmeldung), 60e3);
