@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.3
+// @version      1.4
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -65,10 +65,150 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     eval(arguments[15]);
 }
 
+/* Läuft im Worker, siehe starteFern(). Stellt einem Script dort nach, was es von der Seite braucht: ein einfaches
+   document, dessen Änderungen der Loader auf der echten Seite nachzieht, und einen GM-Speicher, der mitgeführt wird. */
+function wonkerLoaderFern(selbst, start) {
+    'use strict';
+    const speicher = new Map(start.gm), lokal = new Map(start.lokal), lauscher = [], knoten = [], tabs = [], fragen = [];
+    let post = null, frageNr = 0;
+    const sende = (...a) => {
+        if (!post) { post = []; Promise.resolve().then(() => { const p = post; post = null; selbst.postMessage(p); }); }
+        post.push(a);
+    };
+    class Knoten {
+        constructor(tag) {
+            this.nr = knoten.push(this) - 1;
+            this.werte = {}; this.kinder = []; this.eltern = null; this.hoerer = {};
+            if (tag) sende('neu', this.nr, tag);
+        }
+        get firstChild() { return this.kinder[0] || null; }
+        get parentNode() { return this.eltern; }
+        get textContent() { return this.werte.textContent || ''; }
+        set textContent(t) {
+            if (this.werte.textContent === String(t) && !this.kinder.length) return;
+            this.kinder.forEach(k => { k.eltern = null; });
+            this.kinder = [];
+            sende('wert', this.nr, 'textContent', this.werte.textContent = String(t));
+        }
+        contains(k) { while (k && k !== this) k = k.eltern; return !!k; }
+        insertBefore(k, vor) {
+            k.remove();
+            const i = vor ? this.kinder.indexOf(vor) : -1;
+            this.kinder.splice(i < 0 ? this.kinder.length : i, 0, k);
+            k.eltern = this;
+            sende('rein', this.nr, k.nr, i < 0 ? -1 : vor.nr);
+            return k;
+        }
+        appendChild(k) { return this.insertBefore(k, null); }
+        append(...a) { a.forEach(k => this.appendChild(k instanceof Knoten ? k : dokument.createTextNode(k))); }
+        remove() {
+            if (!this.eltern) return;
+            this.eltern.kinder.splice(this.eltern.kinder.indexOf(this), 1);
+            this.eltern = null;
+            sende('raus', this.nr);
+        }
+        setAttribute(k, v) { sende('merkmal', this.nr, k, String(v)); }
+        addEventListener(art, fn) {
+            if (!this.hoerer[art]) { this.hoerer[art] = []; sende('hoere', this.nr, art); }
+            this.hoerer[art].push(fn);
+        }
+        removeEventListener(art, fn) { this.hoerer[art] = (this.hoerer[art] || []).filter(f => f !== fn); }
+        melde(art, e) { (this.hoerer[art] || []).slice().forEach(f => f.call(this, e)); }
+    }
+    for (const k of ['id', 'className', 'title', 'type', 'src', 'href', 'target', 'rel', 'disabled', 'checked', 'value', 'min', 'max', 'step', 'placeholder', 'htmlFor']) {
+        Object.defineProperty(Knoten.prototype, k, {
+            get() { return this.werte[k] === undefined ? '' : this.werte[k]; },
+            set(v) { if (this.werte[k] !== v) sende('wert', this.nr, k, this.werte[k] = v); },
+        });
+    }
+    const macheStil = (el) => new Proxy({}, {
+        get: (o, k) => o[k] === undefined ? '' : o[k],
+        set: (o, k, v) => { if (o[k] !== v) sende('stil', el.nr, k, o[k] = v); return true; },
+    });
+    const bau = (tag) => { const k = new Knoten(tag); k.style = macheStil(k); return k; };
+    const dokument = new Knoten(null), koerper = new Knoten(null);      // Nummer 0 und 1, gibt es auf der Seite schon
+    dokument.body = koerper; koerper.eltern = dokument;
+    dokument.readyState = 'complete';
+    dokument.hidden = start.verdeckt;
+    dokument.createElement = bau;
+    dokument.createTextNode = (t) => { const k = bau('#text'); k.textContent = t; return k; };
+    dokument.getElementById = dokument.querySelector = () => null;
+    dokument.querySelectorAll = () => [];
+
+    const ort = { reload: () => sende('neuladen') };
+    const setzeOrt = (a) => { const u = new URL(a); for (const k of ['href', 'origin', 'protocol', 'host', 'hostname', 'pathname', 'search', 'hash']) ort[k] = u[k]; };
+    setzeOrt(start.adresse);
+
+    const oeffne = (art, url, opt) => {
+        const t = { closed: false, close: () => sende('tabzu', nr) }, nr = tabs.push(t) - 1;
+        sende('tab', nr, art, String(url), opt || null);
+        return t;
+    };
+    const setze = (k, v) => { speicher.set(k, v); sende('gm', k, v); };
+    const gm = {
+        GM_getValue: (k, d) => speicher.has(k) ? speicher.get(k) : d,
+        GM_setValue: setze,
+        GM_deleteValue: (k) => { speicher.delete(k); sende('gmweg', k); },
+        GM_listValues: () => [...speicher.keys()],
+        GM_addValueChangeListener: (k, fn) => lauscher.push([k, fn]) - 1,
+        GM_removeValueChangeListener: (nr) => { delete lauscher[nr]; },
+        GM_openInTab: (url, opt) => oeffne('gm', url, typeof opt === 'object' ? opt : null),
+        GM_notification: (o) => sende('melden', typeof o === 'object' ? { title: o.title, text: o.text, timeout: o.timeout } : { text: String(o) }),
+    };
+    const fenster = {
+        document: dokument, location: ort, indexedDB: selbst.indexedDB, crypto: selbst.crypto, closed: false,
+        fetch: (url, o) => selbst.fetch(new URL(url, ort.href).href, o),
+        open: (url) => oeffne('fenster', url),
+        addEventListener: () => {}, removeEventListener: () => {},
+        localStorage: {
+            get length() { return lokal.size; },
+            key: (i) => [...lokal.keys()][i] || null,
+            getItem: (k) => lokal.has(k) ? lokal.get(k) : null,
+            setItem: () => { throw new Error('hier nur lesbar'); }, removeItem: () => {},
+        },
+        // Für Scripts, die etwas aus der Seite brauchen: Angaben aus allen Treffern lesen und deren Aussehen ändern.
+        wonkerFern: {
+            lies: (auswahl, felder) => new Promise(ok => { fragen[++frageNr] = ok; sende('lies', frageNr, auswahl, felder); }),
+            stil: (auswahl, liste) => sende('stile', auswahl, liste),
+        },
+    };
+    fenster.window = fenster.self = fenster;
+
+    selbst.onmessage = (ev) => {
+        const [art, a, b, c] = ev.data;
+        if (art === 'ereignis') {
+            const k = knoten[a];
+            if (!k) return;
+            if (c) Object.assign(k.werte, c);
+            k.melde(b, { type: b, target: k, preventDefault() {}, stopPropagation() {} });
+        } else if (art === 'antwort') {
+            if (fragen[a]) { fragen[a](b); delete fragen[a]; }
+        } else if (art === 'tab') {
+            if (tabs[a]) tabs[a].closed = true;
+        } else if (art === 'stand') {
+            wartet = false;
+            if (a.adresse !== ort.href) setzeOrt(a.adresse);
+            dokument.hidden = a.verdeckt;
+            a.lokal.forEach(([k, v]) => v === null ? lokal.delete(k) : lokal.set(k, v));
+            a.gm.forEach(([k, v, weg]) => {
+                const alt = speicher.get(k);
+                if (weg) speicher.delete(k); else speicher.set(k, v);
+                lauscher.forEach(l => l && l[0] === k && l[1](k, alt, weg ? undefined : v, true));
+            });
+        }
+    };
+    // Der Takt liegt hier: im Hintergrund bremst der Browser die Seite, einen Worker nicht.
+    let wartet = false;
+    setInterval(() => { if (!wartet) { wartet = true; sende('stand'); } }, 300);
+    const erlaubt = new Set(start.erlaubt);
+    for (const k of Object.keys(gm)) if (!erlaubt.has(k)) gm[k] = undefined;
+    return { fenster, gm, info: start.info, bereit: () => sende('bereit') };
+}
+
 (function () {
     'use strict';
 
-    const VERSION = '1.3';
+    const VERSION = '1.4';
     const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
@@ -296,11 +436,101 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
             g.GM_setClipboard, g.GM_addStyle, g.GM_openInTab, g.GM_notification];
     }
 
+    const istSperre = (e) => !!e && (e.name === 'EvalError' || /unsafe-eval|Content Security Policy/i.test(e.message || ''));
+
     function fehlerIn(s, e) {
-        const csp = e && (e.name === 'EvalError' || /unsafe-eval|Content Security Policy/i.test(e.message || ''));
-        zustand[s.id] = { art: 'fehler', text: csp ? 'Diese Seite verbietet nachgeladene Scripts' : String((e && e.message) || e) };
+        zustand[s.id] = { art: 'fehler', text: istSperre(e) ? 'Diese Seite verbietet nachgeladene Scripts' : String((e && e.message) || e) };
         console.error('[Wonker Loader] Fehler in "' + s.name + '":', e);
         zeichne();
+        // Außerhalb des Spiels gibt es keinen Loader-Knopf: dort stünde der Fehler sonst nirgends
+        if (IST_OBEN && !imSpiel() && !aufSpielserver()) hinweisBox(s.name + ' läuft hier nicht: ' + zustand[s.id].text);
+    }
+    const aufSpielserver = () => /(^|\.)(die-staemme\.de|staemme\.ch|tribalwars\.(net|co\.uk|us|nl)|plemiona\.pl)$/.test(location.hostname);
+
+    function hinweisBox(text) {
+        const b = document.createElement('div');
+        b.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99999;max-width:340px;padding:9px 12px;border-radius:8px;cursor:pointer;' +
+            'background:#161b22;color:#f0883e;border:1px solid #8a6f2e;font:12px/1.45 Roboto,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.45)';
+        b.textContent = 'Wonker Loader: ' + text;
+        b.title = 'Klicken zum Schließen';
+        b.addEventListener('click', () => b.remove());
+        document.body.appendChild(b);
+    }
+
+    /* Manche Seiten (twforge.net) verbieten eval. Erlaubt ist dort aber ein Worker, und dessen Code darf aus einem Text
+     * kommen. Das Script läuft dann im Worker; ein nachgestelltes document meldet hierher, was auf der Seite zu tun ist.
+     * Nur für Scripts, die mit wenig Seite auskommen: Knöpfe, Felder, Texte, GM-Speicher, Tabs öffnen, fetch. */
+    function starteFern(s, quelltext) {
+        const vor = 's:' + s.id + ':', g = gmFuer(s), info = g[1];
+        const gleich = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+        const gmStand = () => new Map(GM_listValues().filter(k => k.startsWith(vor)).map(k => [k.slice(vor.length), GM_getValue(k)]));
+        const lokalStand = () => {
+            const m = new Map();
+            try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); m.set(k, localStorage.getItem(k)); } } catch (e) { /* gesperrt */ }
+            return m;
+        };
+        let gm = gmStand(), lokal = lokalStand();
+        const start = { gm: [...gm], lokal: [...lokal], adresse: location.href, verdeckt: document.hidden, info,
+            erlaubt: (s.grant || []).map(n => n.replace(/^GM\./, 'GM_')) };
+        const namen = ['window', 'self', 'unsafeWindow', 'document', 'location', 'localStorage', 'fetch', 'GM_info'];
+        const gmNamen = ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_listValues', 'GM_addValueChangeListener',
+            'GM_removeValueChangeListener', 'GM_openInTab', 'GM_notification'];
+        const text = '(function(){const F=(' + wonkerLoaderFern + ')(self,' + JSON.stringify(start) + '),f=F.fenster;(function(' + namen.concat(gmNamen).join(',') + '){' +
+            quelltext + '\n}).call(f,f,f,f,f.document,f.location,f.localStorage,f.fetch,F.info,' + gmNamen.map(n => 'F.gm.' + n).join(',') + ');F.bereit();})();';
+        const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+        const arbeiter = new Worker(url);
+        const el = [document, document.body], tabs = [];
+        let bereit = false;
+        const scheitert = (t) => { if (!bereit) { arbeiter.terminate(); fehlerIn(s, new Error(t)); } else WARN(s.name + ':', t); };
+        arbeiter.onerror = (e) => { e.preventDefault(); scheitert(e.message || 'Diese Seite verbietet nachgeladene Scripts'); };
+
+        const tue = {
+            bereit: () => { bereit = true; URL.revokeObjectURL(url); LOG(s.name + ' läuft hier im Worker, weil die Seite nachgeladene Scripts verbietet.'); },
+            neu: (nr, tag) => { el[nr] = tag === '#text' ? document.createTextNode('') : document.createElement(tag); },
+            wert: (nr, k, v) => { el[nr][k] = v; },
+            merkmal: (nr, k, v) => el[nr].setAttribute(k, v),
+            stil: (nr, k, v) => { el[nr].style[k] = v; },
+            rein: (nr, kind, vorNr) => el[nr].insertBefore(el[kind], vorNr < 0 ? null : el[vorNr]),
+            raus: (nr) => el[nr].remove(),
+            // Nur dass etwas geschah, dazu Haken und Inhalt eigener Felder – nie, was auf der Seite getippt wird
+            hoere: (nr, art) => el[nr].addEventListener(art, () => {
+                const e = el[nr];
+                arbeiter.postMessage(['ereignis', nr, art, nr > 1 && 'value' in e ? { value: e.value, checked: !!e.checked } : null]);
+            }, nr === 0),
+            gm: (k, v) => { gm.set(k, v); GM_setValue(vor + k, v); },
+            gmweg: (k) => { gm.delete(k); GM_deleteValue(vor + k); },
+            tab: (nr, art, adresse, opt) => {
+                let t = null;
+                try { if (g[13]) t = GM_openInTab(adresse, opt || { active: true, insert: true, setParent: true }); } catch (e) { t = null; }
+                if (!t) try { t = window.open(adresse, '_blank'); } catch (e) { t = null; }
+                tabs[nr] = t;
+                if (!t) arbeiter.postMessage(['tab', nr]);
+            },
+            tabzu: (nr) => { try { if (tabs[nr]) tabs[nr].close(); } catch (e) { /* schon zu */ } },
+            melden: (o) => GM_notification(o),
+            neuladen: () => location.reload(),
+            lies: (nr, auswahl, felder) => arbeiter.postMessage(['antwort', nr, [...document.querySelectorAll(auswahl)].map(z => {
+                const o = {};
+                for (const f of Object.keys(felder)) {
+                    const x = felder[f][0] ? z.querySelector(felder[f][0]) : z;
+                    o[f] = !x ? null : felder[f][1] ? x.getAttribute(felder[f][1]) : x.textContent;
+                }
+                return o;
+            })]),
+            stile: (auswahl, liste) => [...document.querySelectorAll(auswahl)].forEach((z, i) => { if (liste[i]) Object.assign(z.style, liste[i]); }),
+            stand: () => {
+                const neuGm = gmStand(), neuLokal = lokalStand(), dGm = [], dLokal = [];
+                neuGm.forEach((v, k) => { if (!gm.has(k) || !gleich(gm.get(k), v)) dGm.push([k, v, false]); });
+                gm.forEach((v, k) => { if (!neuGm.has(k)) dGm.push([k, null, true]); });
+                neuLokal.forEach((v, k) => { if (lokal.get(k) !== v) dLokal.push([k, v]); });
+                lokal.forEach((v, k) => { if (!neuLokal.has(k)) dLokal.push([k, null]); });
+                gm = neuGm; lokal = neuLokal;
+                arbeiter.postMessage(['stand', { gm: dGm, lokal: dLokal, adresse: location.href, verdeckt: document.hidden }]);
+            },
+        };
+        arbeiter.onmessage = (ev) => ev.data.forEach(([art, ...a]) => {
+            try { tue[art](...a); } catch (e) { WARN(s.name + ' (' + art + '):', e); }
+        });
     }
 
     document.addEventListener('wonker-loader-fehler', (ev) => {
@@ -327,7 +557,11 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
                 (document.head || document.documentElement).appendChild(el);
                 el.remove();
             } else {
-                wonkerLoaderStart.call(window, ...gmFuer(s), libs + '\n;(function(){' + c.text + '\n}).call(this)' + datei);
+                const quelltext = libs + '\n;(function(){' + c.text + '\n}).call(this)';
+                try { wonkerLoaderStart.call(window, ...gmFuer(s), quelltext + datei); } catch (e) {
+                    if (!istSperre(e) || imSpiel()) throw e;
+                    starteFern(s, quelltext);
+                }
             }
         } catch (e) { fehlerIn(s, e); }
     }
