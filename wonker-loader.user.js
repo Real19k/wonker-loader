@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.0.0
+// @version      1.0.1
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,7 +68,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.0.0';
+    const VERSION = '1.0.1';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
     const ZWEIG = 'main';
@@ -415,7 +415,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     /* ------------------------------------------------------------------ *
      *  Fenster
      * ------------------------------------------------------------------ */
-    let wurzel = null, neuLaden = false, meldung = '', importiert = null, einstellungenOffen = false, schluesselZeigen = false;
+    let wurzel = null, neuLaden = false, meldung = '', importiert = null, einstellungenOffen = false, schluesselZeigen = false, umzugOffen = false;
 
     const CSS = `
 :host{all:initial}
@@ -469,6 +469,7 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         ids.forEach(id => { schalte(id, an); if (!an) GM_deleteValue('wl:code:' + id); });
         neuLaden = true;
         if (an) {
+            merke('eingerichtet', true);
             meldung = 'Lade Scripts …'; zeichne();
             const fehler = [];
             for (const s of alleScripts().filter(x => ids.includes(x.id))) {
@@ -512,23 +513,30 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         return [feld, h('button', { className: haupt ? 'h' : '', onclick: () => feld.click() }, titel)];
     }
 
+    /** Nur beim ersten Mal: verschwindet, sobald ein Script eingeschaltet ist. */
     function ersteSchritte() {
-        const wieVorher = importiert ? Object.keys(importiert).filter(id => importiert[id].an) : [];
-        const alle = alleScripts().map(s => s.id);
-        const fertig = (ids) => { merke('eingerichtet', true); einschalten(ids, true); };
         return h('div', { className: 'a' },
-            h('p', { className: 'n' }, 'Zum ersten Mal hier?'),
-            h('p', {}, 'Einfach unten einschalten, was du brauchst, und die Seite neu laden.'),
-            h('p', { className: 'n' }, 'Wonker-Scripts bisher einzeln installiert?'),
+            h('p', {}, 'Schalte ein, was du brauchst, und lade die Seite neu.'),
+            h('div', { className: 'b' },
+                h('button', { onclick: () => einschalten(alleScripts().map(s => s.id), true) }, 'Alle einschalten'),
+                h('button', { 'aria-expanded': String(umzugOffen), onclick: () => { umzugOffen = !umzugOffen; zeichne(); } }, 'Ich hatte die Scripts schon einzeln')),
+            umzugOffen && umzug());
+    }
+
+    function umzug() {
+        return h('div', { style: 'margin-top:12px' },
             h('ol', {},
                 h('li', {}, 'Tampermonkey-Übersicht → Hilfsmittel: als ZIP exportieren, dabei den Haken für den Script-Speicher setzen.'),
-                h('li', {}, 'ZIP hier auswählen, damit API-Keys, Webhooks und Einstellungen mitkommen.'),
-                h('li', {}, 'Alte Wonker-Einzel-Scripts in Tampermonkey ausschalten. Sonst läuft alles doppelt.'),
-                h('li', {}, 'Hier einschalten und die Seite neu laden.')),
-            h('div', { className: 'b' }, importKnopf('ZIP auswählen', !importiert),
-                wieVorher.length > 0 && h('button', { className: 'h', onclick: () => fertig(wieVorher) }, wieVorher.length + ' wie vorher einschalten'),
-                h('button', { onclick: () => fertig(alle) }, 'Alle einschalten'),
-                h('button', { onclick: () => { merke('eingerichtet', true); zeichne(); } }, 'Einzeln wählen')));
+                h('li', {}, 'Die ZIP hier auswählen. API-Keys, Webhooks und Einstellungen kommen mit.'),
+                h('li', {}, 'Alte Wonker-Scripts in Tampermonkey ausschalten, sonst läuft alles doppelt.')),
+            importKnopf('ZIP auswählen', true));
+    }
+
+    /** Nach einem Import: mit einem Klick dieselben Scripts wie vorher einschalten. */
+    function wieVorher() {
+        const ids = Object.keys(importiert || {}).filter(id => importiert[id].an && !istAn(id));
+        return ids.length > 0 && h('div', { className: 'b' },
+            h('button', { className: 'h', onclick: () => einschalten(ids, true) }, ids.length + ' wie vorher einschalten'));
     }
 
     function schluesselFeld() {
@@ -558,7 +566,7 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
         return h('div', { className: 'a' },
             h('label', { className: 'r' }, h('span', {}, 'Automatisch aktualisieren'),
                 h('input', { type: 'checkbox', className: 's', checked: lies('auto', true), onchange: (e) => { merke('auto', e.target.checked); zeichne(); } })),
-            h('div', { className: 'r' }, h('span', {}, 'Einstellungen aus Tampermonkey-Export'), importKnopf('Auswählen')),
+            h('div', { className: 'r' }, h('span', {}, 'Einstellungen aus Tampermonkey-Export (ZIP)'), importKnopf('Auswählen')),
             h('div', { className: 'r' }, h('span', {}, 'Zugangsschlüssel'),
                 h('button', { onclick: () => { schluesselZeigen = !schluesselZeigen; zeichne(); } }, 'Ändern')),
             schluesselZeigen && schluesselFeld(),
@@ -593,10 +601,10 @@ input[type=password]{font:inherit;flex:1;min-width:0;background:#161b22;border:1
                 zugang && h('button', { disabled: !!laeuft, onclick: () => { meldung = ''; pruefe(true); } }, 'Aktualisieren'),
                 h('button', { className: 'x', 'aria-label': 'Schließen', onclick: schliesse }, '×')),
             h('div', { className: 'i' },
-                meldung && h('div', { className: 'a gelb' }, meldung),
+                meldung && h('div', { className: 'a gelb' }, meldung, wieVorher()),
                 !zugang && anmeldung(),
                 zugang && loaderUpdate(),
-                zugang && !lies('eingerichtet', false) && ersteSchritte(),
+                zugang && !lies('eingerichtet', false) && !liste.some(s => istAn(s.id)) && ersteSchritte(),
                 zugang && liste.map(zeile),
                 zugang && h('div', { className: 'a' }, h('button', { onclick: () => { einstellungenOffen = !einstellungenOffen; zeichne(); } },
                     einstellungenOffen ? 'Einstellungen ausblenden' : 'Einstellungen')),
