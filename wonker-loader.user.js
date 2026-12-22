@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.0.5
+// @version      1.0.6
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,7 +68,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.0.5';
+    const VERSION = '1.0.6';
     const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
@@ -150,7 +150,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     /** Neuen Schlüssel prüfen und erst dann speichern. */
     async function meldeAn(eingabe) {
         // Nutzer sehen „W-Loader-…“, GitHub nimmt nur seine eigene Schreibweise an
-        const schluessel = eingabe.replace(/^W-Loader-/i, 'github_pat_');
+        const schluessel = eingabe.replace(/^W-Loader-(?:github_pat_)?/i, 'github_pat_');
         // Klassische Token geben Schreibrechte auf ALLE Repos – die gehören nie in fremde Browser
         if (/^gh[pousr]_/.test(schluessel)) throw new Error('Das ist ein klassischer GitHub-Token mit viel zu vielen Rechten. Bitte einen „Fine-grained“-Token nehmen.');
         if (!/^github_pat_\w+$/.test(schluessel)) throw new Error('Das ist kein gültiger Token. Er beginnt mit W-Loader-');
