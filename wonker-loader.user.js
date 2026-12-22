@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wonker Loader
 // @namespace    wonker-loader
-// @version      1.2
+// @version      1.3
 // @description  Alle Wonker-Scripts in einem – aktualisiert sich über GitHub
 // @author       Wonker Fabrics
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+
@@ -68,7 +68,7 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
 (function () {
     'use strict';
 
-    const VERSION = '1.2';
+    const VERSION = '1.3';
     const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZThjOTdhIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOGE2ZjJlIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZDExMTciLz48cmVjdCB4PSIyIiB5PSIyIiB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHJ4PSIxMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjIiLz48cGF0aCBkPSJNMTIgMThIMjBMMjUgNDBMMzAgMjRIMzRMMzkgNDBMNDQgMThINTJMNDMgNDhIMzZMMzIgMzRMMjggNDhIMjFaIiBmaWxsPSJ1cmwoI2cpIi8+PC9zdmc+';
     const REPO = 'Real19k/wonker-scripts';        // privates Repo mit den Scripts
     const LOADER_URL = 'https://raw.githubusercontent.com/Real19k/wonker-loader/main/wonker-loader.user.js';     // öffentlich, nur dieser Loader
@@ -508,10 +508,10 @@ function wonkerLoaderStart(GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue
     const CSS = `
 :host{all:initial}
 *{box-sizing:border-box;font-family:system-ui,"Segoe UI",Roboto,sans-serif}
-.f{position:fixed;right:16px;top:56px;z-index:2147483000;width:680px;max-width:calc(100vw - 32px);max-height:calc(100vh - 72px);display:flex;flex-direction:column;
+.f{position:fixed;right:var(--r,16px);top:var(--y,56px);z-index:2147483000;width:680px;max-width:calc(100vw - 32px);max-height:calc(100vh - var(--y,56px) - 16px);display:flex;flex-direction:column;
  background:#0d1117;color:#e6e1d5;border:1px solid #3a3322;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.65);font-size:13px;line-height:1.4;overflow:hidden}
 .f.schmal{width:400px}
-.k{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #262b34;background:#11161e}
+.k{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #262b34;background:#11161e;cursor:move;user-select:none;touch-action:none}
 .w{width:44px;height:44px;border:2px solid #c1a264;border-radius:10px;color:#e0c07a;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;flex:none}
 .t{font-weight:700;color:#e0c07a;font-size:17px;line-height:1.2;margin-bottom:3px}.d{flex:1;min-width:0}
 .m{display:grid;grid-template-columns:auto 1fr;gap:0 10px;font-size:12px;color:#9aa3af}.m b{color:#e6e1d5;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -829,7 +829,7 @@ input.zu{-webkit-text-security:disc}
     function kopf(zugang, liste) {
         const gd = PAGE.game_data || {}, l = (manifest() || {}).loader;
         const angaben = [['Account', gd.player && gd.player.name], ['Welt', gd.world], ['Version', VERSION]].filter(x => x[1]);
-        return h('div', { className: 'k' }, h('div', { className: 'w', 'aria-hidden': 'true' }, 'W'),
+        return h('div', { className: 'k', title: 'Ziehen: Fenster verschieben · Doppelklick: zurück an den alten Platz' }, h('div', { className: 'w', 'aria-hidden': 'true' }, 'W'),
             h('div', { className: 'd' }, h('div', { className: 't' }, 'Wonker Loader'),
                 h('div', { className: 'm' }, angaben.map(([a, b]) => [h('span', {}, a), h('b', {}, b)]))),
             h('div', { className: 'kr' },
@@ -861,10 +861,53 @@ input.zu{-webkit-text-security:disc}
                     h('button', { className: 'h', 'data-k': 'wspeichern', onclick: speichereWebhooks }, 'Speichern'))
                 : neuLaden && h('div', { className: 'u' }, h('span', {}, 'Änderungen gelten nach dem Neuladen.'),
                     h('button', { className: 'h', onclick: () => location.reload() }, 'Neu laden'))));
+        platziere();
         wurzel.querySelector('.i').scrollTop = oben;
         const wieder = merkmal && [...wurzel.querySelectorAll('[data-k]')].find(e => e.getAttribute('data-k') === merkmal);
         if (wieder) { wieder.focus({ preventScroll: true }); if (stelle !== null) wieder.setSelectionRange(stelle, stelle); }
     }
+
+    /* Fenster an der Kopfzeile verschieben. "platz" ist der Abstand zum rechten und zum oberen Rand. */
+    let platz = null;
+    function platziere() {
+        if (!wurzel) return;
+        const stil = wurzel.host.style;
+        if (!platz) { stil.removeProperty('--r'); stil.removeProperty('--y'); return; }
+        // Immer ganz sichtbar, auch wenn das Browserfenster inzwischen kleiner ist
+        const grenze = (v, max) => Math.round(Math.max(0, Math.min(v, max)));
+        const r = grenze(platz.r, document.documentElement.clientWidth - wurzel.querySelector('.f').offsetWidth), y = grenze(platz.y, innerHeight - 360);
+        stil.setProperty('--r', r + 'px'); stil.setProperty('--y', y + 'px');
+        return { r, y };
+    }
+    function verschiebbar(wirt) {
+        let zug = null;
+        wurzel.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !e.target.closest('.k') || e.target.closest('button')) return;
+            const f = wurzel.querySelector('.f').getBoundingClientRect();
+            zug = { x: e.clientX, y: e.clientY, r: document.documentElement.clientWidth - f.right, oben: f.top, aktiv: false };
+        });
+        wirt.addEventListener('pointermove', (e) => {
+            if (!zug) return;
+            const dx = e.clientX - zug.x, dy = e.clientY - zug.y;
+            if (!zug.aktiv) {
+                if (Math.hypot(dx, dy) < 4) return;     // ein Klick ist noch kein Ziehen
+                zug.aktiv = true;
+                wirt.setPointerCapture(e.pointerId);
+            }
+            platz = { r: zug.r - dx, y: zug.oben + dy };
+            platz = platziere();
+        });
+        const ende = () => { if (zug && zug.aktiv) merke('platz', platz); zug = null; };
+        wirt.addEventListener('pointerup', ende);
+        wirt.addEventListener('pointercancel', ende);
+        wurzel.addEventListener('dblclick', (e) => {
+            if (!e.target.closest('.k') || e.target.closest('button')) return;
+            platz = null;
+            GM_deleteValue('wl:platz');
+            platziere();
+        });
+    }
+    window.addEventListener('resize', platziere);
 
     function oeffne() {
         if (wurzel) return;
@@ -874,6 +917,8 @@ input.zu{-webkit-text-security:disc}
         for (const e of ['keydown', 'keyup', 'keypress']) wirt.addEventListener(e, (ev) => ev.stopPropagation());
         document.body.appendChild(wirt);
         wurzel = wirt.attachShadow({ mode: 'open' });
+        platz = lies('platz', null);
+        verschiebbar(wirt);
         zeichne();
     }
     function schliesse() { if (wurzel) { wurzel.host.remove(); wurzel = null; } }
